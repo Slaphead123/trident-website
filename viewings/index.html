@@ -23,6 +23,10 @@
   main img{width:64px;height:64px;border-radius:14px}
   h1{margin:0;font-size:26px;line-height:1.2}
   p{margin:0;color:#C9D3DF}
+  .alerts{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:10px;align-items:center;background:#1B4B45;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:15px;line-height:1.35}
+  .alerts span{flex:1}
+  .alerts button{border:0;border-radius:10px;min-height:44px;padding:0 14px;font:600 15px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
+  .alerts .on{background:#8FD4BD;color:#0E1A18}.alerts .no{background:none;color:#C9D3DF;padding:0 6px}
 </style>
 </head>
 <body>
@@ -43,6 +47,36 @@
   var f = document.createElement('iframe');
   f.src = url; f.title = 'Viewings'; f.allow = 'clipboard-write';
   root.appendChild(f);
+
+  // 20/12 (Dave: "do phone notifications for upcoming viewings"): alerts the evening before,
+  // about an hour before each viewing, and when a new house arrives. iPhone allows them only
+  // in the home-screen app, and only after a tap, so the bar shows there until he answers.
+  var KEY_PUB = 'BHrvazKM3thyQiEJPKaMLBf0IHSvyaMeTQgVmGzodN5lkKAPG7MAl9RpZDHdB27UT6ROsDWqe2YKL1Ydun7Cebs';
+  var post = url.replace('action=dad&', 'action=dadpush&');
+  function b64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '===='.slice(s.length % 4 || 4); var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function send(sub) {
+    try { fetch(post, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(sub) }); localStorage.setItem('trident.dadPushAt', new Date().toISOString().slice(0, 10)); } catch (e) {}
+  }
+  function subscribe() {
+    return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(KEY_PUB) }); });
+    }).then(function (sub) { send(sub.toJSON ? sub.toJSON() : sub); });
+  }
+  var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var standalone = window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var asked = false; try { asked = localStorage.getItem('trident.dadPushAsked') === '1'; } catch (e) {}
+  if (canPush && Notification.permission === 'granted') {
+    var last = ''; try { last = localStorage.getItem('trident.dadPushAt') || ''; } catch (e) {}
+    if (last !== new Date().toISOString().slice(0, 10)) subscribe().catch(function () {});   // keeps his phone's address fresh, once a day
+  } else if (canPush && standalone && Notification.permission === 'default' && !asked) {
+    var bar = document.createElement('div'); bar.className = 'alerts'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Viewing reminders');
+    bar.innerHTML = '<span>Get a reminder the evening before and an hour before each viewing?</span><button class="on" type="button">Turn on</button><button class="no" type="button" aria-label="Not now">Not now</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('.on').onclick = function () {
+      Notification.requestPermission().then(function (p) { try { localStorage.setItem('trident.dadPushAsked', '1'); } catch (e) {} bar.remove(); if (p === 'granted') return subscribe(); }).catch(function () { bar.remove(); });
+    };
+    bar.querySelector('.no').onclick = function () { try { localStorage.setItem('trident.dadPushAsked', '1'); } catch (e) {} bar.remove(); };
+  }
 })();
 </script>
 </body>
