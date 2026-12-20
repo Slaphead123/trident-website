@@ -18,12 +18,12 @@
      fallback; it never goes on this website. -->
 <style>
   html,body{margin:0;height:100%;background:#1B4B45;color:#fff;font:400 17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#F3F6F5;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+  iframe{position:fixed;inset:0;z-index:0;width:100%;height:100%;border:0;background:#F3F6F5;padding-top:env(safe-area-inset-top);box-sizing:border-box}
   main{box-sizing:border-box;max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 48px) 20px 32px;display:flex;flex-direction:column;gap:14px}
   main img{width:64px;height:64px;border-radius:14px}
   h1{margin:0;font-size:26px;line-height:1.2}
   p{margin:0;color:#C9D3DF}
-  .alerts{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:10px;align-items:center;background:#1B4B45;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:15px;line-height:1.35}
+  .alerts{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647;-webkit-transform:translateZ(0);transform:translateZ(0);touch-action:manipulation;display:flex;gap:10px;align-items:center;background:#1B4B45;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:15px;line-height:1.35}
   .alerts span{flex:1}
   .alerts button{border:0;border-radius:10px;min-height:44px;padding:0 14px;font:600 15px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
   .alerts .on{background:#8FD4BD;color:#0E1A18}.alerts .no{background:none;color:#C9D3DF;padding:0 6px}
@@ -62,6 +62,10 @@
       return reg.pushManager.getSubscription().then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(KEY_PUB) }); });
     }).then(function (sub) { send(sub.toJSON ? sub.toJSON() : sub); });
   }
+  function note(t) {
+    var n = document.createElement('div'); n.className = 'alerts'; n.setAttribute('role', 'status'); n.innerHTML = '<span></span>';
+    n.querySelector('span').textContent = t; document.body.appendChild(n); setTimeout(function () { n.remove(); }, 4000);
+  }
   var canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   var standalone = window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   var asked = false; try { asked = localStorage.getItem('trident.dadPushAsked') === '1'; } catch (e) {}
@@ -72,8 +76,21 @@
     var bar = document.createElement('div'); bar.className = 'alerts'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Viewing reminders');
     bar.innerHTML = '<span>Get a reminder the evening before and an hour before each viewing?</span><button class="on" type="button">Turn on</button><button class="no" type="button" aria-label="Not now">Not now</button>';
     document.body.appendChild(bar);
+    // 20/12 (Dave: "it's not disappearing once clicked"): the bar goes at once, whatever the
+    // phone does next; both the old (callback) and new (promise) ways of asking are handled.
     bar.querySelector('.on').onclick = function () {
-      Notification.requestPermission().then(function (p) { try { localStorage.setItem('trident.dadPushAsked', '1'); } catch (e) {} bar.remove(); if (p === 'granted') return subscribe(); }).catch(function () { bar.remove(); });
+      try { localStorage.setItem('trident.dadPushAsked', '1'); } catch (e) {}
+      bar.remove();
+      var fired = false;
+      var done = function (p) {
+        if (fired) return; fired = true;
+        if (p === 'granted') return subscribe().then(function () { note('Reminders are on.'); }, function () { note('Reminders couldn\'t be turned on. Try again later.'); });
+        note('Reminders are off. To turn them on later: Settings, Notifications, Viewings.');
+      };
+      try {
+        var r = Notification.requestPermission(function (p) { done(p); });
+        if (r && r.then) r.then(done, function () { note('Reminders couldn\'t be turned on.'); });
+      } catch (e) { note('Reminders couldn\'t be turned on.'); }
     };
     bar.querySelector('.no').onclick = function () { try { localStorage.setItem('trident.dadPushAsked', '1'); } catch (e) {} bar.remove(); };
   }
