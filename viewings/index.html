@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1B4B45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Viewings">
+<title>Viewings</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- 20/12: home-screen launcher for Dad's viewings page (Apps Script, action=dad).
+     No manifest on purpose: iPhone then saves this exact address, link and all,
+     to the home screen. The link is also kept on this phone (localStorage) as a
+     fallback; it never goes on this website. -->
+<style>
+  html,body{margin:0;height:100%;background:#1B4B45;color:#fff;font:400 17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#F3F6F5;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+  main{box-sizing:border-box;max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 48px) 20px 32px;display:flex;flex-direction:column;gap:14px}
+  main img{width:64px;height:64px;border-radius:14px}
+  h1{margin:0;font-size:26px;line-height:1.2}
+  p{margin:0;color:#C9D3DF}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(function () {
+  var KEY = 'trident.dadLink', root = document.getElementById('root');
+  function link(q) {
+    var s = /[?&]s=([\w-]{20,})/.exec(q), d = /[?&]d=([\w-]{8,})/.exec(q);
+    return s && d ? 'https://script.google.com/macros/s/' + s[1] + '/exec?action=dad&d=' + d[1] : '';
+  }
+  var url = link(location.search);
+  try { if (url) localStorage.setItem(KEY, url); else url = localStorage.getItem(KEY) || ''; } catch (e) {}
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?action=dad&d=[\w-]+$/.test(url)) {
+    root.innerHTML = '<main><img src="icon-192.png" alt=""><h1>Viewings</h1><p>Open the link David sent you on WhatsApp, then add it to your home screen from there.</p></main>';
+    return;
+  }
+  var f = document.createElement('iframe');
+  f.src = url; f.title = 'Viewings'; f.allow = 'clipboard-write';
+  root.appendChild(f);
+})();
+</script>
+</body>
+</html>
